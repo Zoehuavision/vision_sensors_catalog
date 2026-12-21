@@ -22,32 +22,31 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Download catalog (first run only)
+      - name: Sync catalog from source (self-healing)
         env:
           SRC: https://lcneiutege2z.doubao.link/app/app_17mdt1ue1ya
         run: |
-          if [ -f index.html ] && [ -d data ]; then
-            echo "catalog already present - skip download"
-            exit 0
+          if [ ! -f index.html ]; then
+            curl -fsSL --retry 3 --max-time 90 -o index.html "$SRC/index.html"
           fi
-          curl -fsSL --retry 3 --max-time 90 -o index.html "$SRC/index.html"
           mkdir -p data
           python3 - <<'PY' > keys.txt
           import re
           s = open('index.html', encoding='utf-8').read()
           print("\n".join(sorted(set(re.findall(r'id="(c\d+_\d+)"', s)))))
           PY
-          echo "keys: $(wc -l < keys.txt)"
-          xargs -a keys.txt -P 12 -I{} sh -c 'curl -fsSL --retry 2 --max-time 90 -o "data/{}.js" "$SRC/data/{}.js" || echo "MISS {}"'
-          echo "chunks: $(ls data | wc -l)"
-          rm -f keys.txt
+          while read -r k; do [ -z "$k" ] || [ -f "data/$k.js" ] || echo "$k"; done < keys.txt > missing.txt
+          echo "keys: $(wc -l < keys.txt) / already present: $(ls data | wc -l) / missing: $(wc -l < missing.txt)"
+          xargs -a missing.txt -r -P 8 -I{} sh -c 'curl -fsSL --retry 3 --max-time 90 -o "data/{}.js" "$SRC/data/{}.js" || echo "FAIL {}"'
+          echo "chunks now: $(ls data | wc -l)"
+          rm -f keys.txt missing.txt
 
       - name: Commit mirror back to repo
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add index.html data
-          git commit -m "chore: sync catalog from source [skip ci]" || echo "nothing to commit"
+          git diff --cached --quiet || git commit -m "chore: sync catalog from source [skip ci]"
           git push || echo "push skipped - this run still deploys"
 
       - uses: actions/configure-pages@v5
