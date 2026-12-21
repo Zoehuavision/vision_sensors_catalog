@@ -1,40 +1,10 @@
-name: probe
+name: probe-disabled
 
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - '.github/workflows/probe.yml'
-
-permissions:
-  contents: write
-
-concurrency:
-  group: probe-${{ github.run_id }}
-  cancel-in-progress: false
 
 jobs:
-  probe:
+  noop:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - name: probe source reachability
-        run: |
-          {
-            echo "date: $(date -u)"
-            echo "runner ip: $(curl -s --max-time 20 https://api.ipify.org || echo n/a)"
-            for u in \
-              "https://lcneiutege2z.doubao.link/app/app_17mdt1ue1ya/index.html" \
-              "https://lcneiutege2z.doubao.link/app/app_17mdt1ue1ya/data/c0_0.js" \
-              "https://github.com" \
-              "https://vibe-hub.org"; do
-              echo "== $u"
-              curl -sSL -o /tmp/out.bin --max-time 45 -w "code=%{http_code} size=%{size_download} time=%{time_total}\n" "$u" 2>&1 || echo "curl failed rc=$?"
-            done
-          } > probe.txt 2>&1
-          cat probe.txt
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add probe.txt
-          git commit -m "probe result [skip ci]" || echo nothing
-          git push -f origin HEAD:probe-result || echo push-failed
+      - run: echo "probe retired - kept only so the historical run link stays valid"
