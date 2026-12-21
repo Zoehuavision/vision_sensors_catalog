@@ -3,6 +3,8 @@ name: deploy-catalog
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'probe.txt'
   workflow_dispatch:
 
 permissions:
@@ -11,7 +13,7 @@ permissions:
   id-token: write
 
 concurrency:
-  group: pages
+  group: pages-${{ github.run_id }}
   cancel-in-progress: false
 
 jobs:
@@ -20,15 +22,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Sync catalog into repo (first run only)
+      - name: Download catalog (first run only)
         env:
           SRC: https://lcneiutege2z.doubao.link/app/app_17mdt1ue1ya
         run: |
           if [ -f index.html ] && [ -d data ]; then
-            echo "catalog already committed - skip download"
+            echo "catalog already present - skip download"
             exit 0
           fi
-          curl -fsSL --retry 3 --max-time 120 -o index.html "$SRC/index.html"
+          curl -fsSL --retry 3 --max-time 90 -o index.html "$SRC/index.html"
           mkdir -p data
           python3 - <<'PY' > keys.txt
           import re
@@ -36,14 +38,17 @@ jobs:
           print("\n".join(sorted(set(re.findall(r'id="(c\d+_\d+)"', s)))))
           PY
           echo "keys: $(wc -l < keys.txt)"
-          xargs -a keys.txt -P 12 -I{} sh -c 'curl -fsSL --retry 2 --max-time 120 -o "data/{}.js" "$SRC/data/{}.js" || echo "MISS {}"'
+          xargs -a keys.txt -P 12 -I{} sh -c 'curl -fsSL --retry 2 --max-time 90 -o "data/{}.js" "$SRC/data/{}.js" || echo "MISS {}"'
           echo "chunks: $(ls data | wc -l)"
           rm -f keys.txt
+
+      - name: Commit mirror back to repo
+        run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add index.html data
           git commit -m "chore: sync catalog from source [skip ci]" || echo "nothing to commit"
-          git push || echo "push skipped - site still deploys from this run"
+          git push || echo "push skipped - this run still deploys"
 
       - uses: actions/configure-pages@v5
         with:
